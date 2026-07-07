@@ -467,20 +467,64 @@ function formatSse(events) {
     .join("");
 }
 
+function getToolDefinitionName(tool) {
+  if (!tool || typeof tool !== "object") {
+    return null;
+  }
+  return tool.name || tool.function?.name || null;
+}
+
+function getToolDefinitionParameters(tool) {
+  if (!tool || typeof tool !== "object") {
+    return null;
+  }
+  return tool.parameters || tool.function?.parameters || null;
+}
+
+function collectToolDefinitions(value, seen = new Set(), collected = []) {
+  if (!value || typeof value !== "object") {
+    return collected;
+  }
+  if (seen.has(value)) {
+    return collected;
+  }
+  seen.add(value);
+
+  if (Array.isArray(value.tools)) {
+    for (const tool of value.tools) {
+      if (getToolDefinitionName(tool)) {
+        collected.push(tool);
+      }
+    }
+  }
+
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectToolDefinitions(item, seen, collected);
+    }
+    return collected;
+  }
+
+  for (const child of Object.values(value)) {
+    collectToolDefinitions(child, seen, collected);
+  }
+  return collected;
+}
+
 function getToolNames(body) {
-  return Array.isArray(body.tools)
-    ? body.tools
-        .map((tool) => tool.name || tool.function?.name || tool.type)
-        .filter(Boolean)
-    : [];
+  return collectToolDefinitions(body)
+    .map(getToolDefinitionName)
+    .filter(Boolean);
 }
 
 function getToolParameterDescription(body, toolName, parameterName) {
-  return Array.isArray(body.tools)
-    ? body.tools
-        .find((tool) => (tool.name || tool.function?.name || tool.type) === toolName)
-        ?.parameters?.properties?.[parameterName]?.description ?? null
-    : null;
+  const tool = collectToolDefinitions(body).find(
+    (candidate) => getToolDefinitionName(candidate) === toolName
+  );
+  return (
+    getToolDefinitionParameters(tool)?.properties?.[parameterName]?.description ??
+    null
+  );
 }
 
 function extractRoleBlock(description, roleName) {
@@ -505,6 +549,85 @@ function extractRoleBlock(description, roleName) {
   }
   return block.join("\n");
 }
+
+describe("Codex response tool-schema helpers", () => {
+  it("discovers flat and nested function tools", () => {
+    const body = {
+      tools: [
+        {
+          type: "function",
+          name: "spawn_agent",
+          parameters: {
+            properties: {
+              agent_type: {
+                description: "default: {\nDefault agent.\n}",
+              },
+            },
+          },
+        },
+      ],
+      input: [
+        {
+          type: "message",
+          role: "user",
+          content: [
+            {
+              type: "input_text",
+              text: "tool schema fixture",
+            },
+          ],
+          tools: [
+            {
+              type: "function",
+              function: {
+                name: "exec_command",
+                parameters: {
+                  properties: {
+                    cmd: {
+                      description: "Command to execute",
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+      metadata: {
+        tools: [
+          {
+            type: "function",
+            name: "wait_agent",
+            parameters: {
+              properties: {
+                targets: {
+                  description: "Agent ids to wait on",
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    assert.deepEqual(
+      getToolNames(body).sort(),
+      ["exec_command", "spawn_agent", "wait_agent"].sort()
+    );
+    assert.equal(
+      getToolParameterDescription(body, "spawn_agent", "agent_type"),
+      "default: {\nDefault agent.\n}"
+    );
+    assert.equal(
+      getToolParameterDescription(body, "exec_command", "cmd"),
+      "Command to execute"
+    );
+    assert.equal(
+      getToolParameterDescription(body, "wait_agent", "targets"),
+      "Agent ids to wait on"
+    );
+  });
+});
 
 function chooseShellTool(body) {
   const toolNames = getToolNames(body);
