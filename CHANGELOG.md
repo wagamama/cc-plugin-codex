@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.2
+
+- Update E2E mock-provider tool discovery for current Codex tool schema shapes, restoring rescue and background-review coverage against the supported Codex CLI.
+- Resolve the moderate `brace-expansion` development dependency advisory.
+- Document the maintenance boundary between public skill routing contracts and internal runtime references.
+
 ## v1.2.1
 
 - Switch marketplace installs to Codex native plugin hooks: bundled hooks now load from `hooks/hooks.json` in the active plugin cache with `$PLUGIN_ROOT` instead of writing managed global hook commands into `~/.codex/hooks.json`.
