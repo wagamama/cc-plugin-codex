@@ -51,6 +51,7 @@ Argument handling:
 - If the user needs custom review instructions or more adversarial framing, they should use `$cc:adversarial-review`.
 - The companion review process itself always runs in the foreground. Background mode only changes how Codex launches that command.
 - For the detailed execution contract, treat the internal runtime reference at `../../internal-skills/review-runtime/runtime.md` as supporting guidance only. It is an internal reference document, not a public skill to invoke.
+- Maintenance boundary: keep this public skill focused on routing, user-visible execution mode, and critical safety invariants. Detailed worker command semantics belong in `../../internal-skills/review-runtime/runtime.md`; update contract tests when moving an invariant between this skill and the internal reference.
 
 Foreground flow:
 - Run:

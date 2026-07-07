@@ -83,6 +83,7 @@ Subagent launch:
 - This parent wake-up attempt is now the default for background built-in rescue on persistent Codex/Desktop threads. It is still best-effort and should silently degrade on one-shot `codex exec` runs.
 - For the built-in rescue path, the parent thread owns prompt shaping. The built-in child should stay a pure executor.
 - For the built-in rescue path, treat the internal runtime reference at `../../internal-skills/cli-runtime/runtime.md` as the command-building contract for the forwarding worker. It is an internal reference document, not a public skill to invoke.
+- Maintenance boundary: keep this public skill focused on routing, resume/fresh choice, prompt staging, and critical forwarding invariants. Detailed worker command semantics belong in `../../internal-skills/cli-runtime/runtime.md`. Prompt-shaping guidance belongs in `../../internal-skills/task-prompt-shaping/prompt-shaping.md`; update contract tests when moving an invariant between this skill and the internal references.
 - If the built-in rescue request is vague, chatty, or a follow-up, the parent may tighten only the task text before composing the exact companion command.
 - Prefer passing a small structured `<parent_context>` block instead of forked thread history when the child needs a little prior context.
 - Use the internal prompt-shaping reference at `../../internal-skills/task-prompt-shaping/prompt-shaping.md` as deeper guidance for that parent-side tightening. It is an internal reference document, not a public skill to invoke.

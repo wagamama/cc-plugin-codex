@@ -163,6 +163,41 @@ test("review skills keep background execution outside the companion command", ()
   assert.doesNotMatch(adversarial, /claude-companion\.mjs" adversarial-review \$ARGUMENTS/i);
 });
 
+test("public skills document their maintenance boundaries", () => {
+  const review = read("skills/review/SKILL.md");
+  const adversarial = read("skills/adversarial-review/SKILL.md");
+  const rescue = read("skills/rescue/SKILL.md");
+
+  assert.match(
+    review,
+    /Maintenance boundary: keep this public skill focused on routing, user-visible execution mode, and critical safety invariants/i
+  );
+  assert.match(
+    review,
+    /Detailed worker command semantics belong in `\.\.\/\.\.\/internal-skills\/review-runtime\/runtime\.md`/i
+  );
+  assert.match(
+    adversarial,
+    /Maintenance boundary: keep this public skill focused on routing, user-visible execution mode, and critical safety invariants/i
+  );
+  assert.match(
+    adversarial,
+    /Detailed worker command semantics belong in `\.\.\/\.\.\/internal-skills\/review-runtime\/runtime\.md`/i
+  );
+  assert.match(
+    rescue,
+    /Maintenance boundary: keep this public skill focused on routing, resume\/fresh choice, prompt staging, and critical forwarding invariants/i
+  );
+  assert.match(
+    rescue,
+    /Detailed worker command semantics belong in `\.\.\/\.\.\/internal-skills\/cli-runtime\/runtime\.md`/i
+  );
+  assert.match(
+    rescue,
+    /Prompt-shaping guidance belongs in `\.\.\/\.\.\/internal-skills\/task-prompt-shaping\/prompt-shaping\.md`/i
+  );
+});
+
 test("rescue skill keeps --background and --wait as host-side controls only", () => {
   const rescue = read("skills/rescue/SKILL.md");
   const activeRootPattern = /<plugin-root>\/scripts\/claude-companion\.mjs/i;
