@@ -317,6 +317,29 @@ $cc:setup
 
 The helper adds the Sendbird marketplace, installs `cc` through Codex app-server, enables native hook feature gates, and removes stale global hook entries from older installs.
 
+### Local development marketplace
+
+From a checkout:
+
+```bash
+npm run install:local
+```
+
+This creates or refreshes a local marketplace snapshot under Codex plugin data, installs `cc` through Codex's normal marketplace/cache flow, enables native hook feature gates, and removes stale global hook entries from older installs. It does not activate the checkout directly.
+
+Re-run after local edits, then run:
+
+```text
+$cc:setup
+```
+
+Optional overrides:
+
+```bash
+CC_PLUGIN_CODEX_LOCAL_MARKETPLACE_DIR=/path/to/local-marketplace npm run install:local
+CC_PLUGIN_CODEX_LOCAL_MARKETPLACE_NAME=local-dev npm run install:local
+```
+
 ### Shell script (POSIX-only)
 
 ```bash

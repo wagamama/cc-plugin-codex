@@ -131,6 +131,46 @@ function runInstaller(command, homeDir, sourceRoot, extraEnv = {}) {
   return result;
 }
 
+function runLocalMarketplaceInstaller(homeDir, sourceRoot, extraEnv = {}) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(sourceRoot, "scripts", "local-marketplace-install.mjs")],
+    {
+      cwd: sourceRoot,
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        USERPROFILE: homeDir,
+        ...extraEnv,
+      },
+      encoding: "utf8",
+    }
+  );
+
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result;
+}
+
+function runLocalMarketplaceInstallerExpectFailure(homeDir, sourceRoot, extraEnv = {}) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(sourceRoot, "scripts", "local-marketplace-install.mjs")],
+    {
+      cwd: sourceRoot,
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        USERPROFILE: homeDir,
+        ...extraEnv,
+      },
+      encoding: "utf8",
+    }
+  );
+
+  assert.notEqual(result.status, 0, "expected local-marketplace-install to fail");
+  return result;
+}
+
 function runLocalPluginInstaller(command, pluginRoot, homeDir, extraEnv = {}) {
   const result = spawnSync(
     process.execPath,
@@ -814,6 +854,135 @@ describe("installer-cli", () => {
       !fs.existsSync(marketplaceFile),
       "official marketplace installs should not mutate the personal marketplace file"
     );
+  });
+
+  it("creates a local marketplace snapshot and installs it through Codex", () => {
+    const homeDir = makeTempHome();
+    const sourceRoot = makeTempSource();
+    const fakeCodex = createMarketplaceAwareCodex(homeDir);
+    copyFixture(sourceRoot);
+    const sentinelFile = path.join(sourceRoot, "prompts", "local-install-sentinel.md");
+    fs.writeFileSync(sentinelFile, "local marketplace sentinel\n", "utf8");
+
+    const result = runLocalMarketplaceInstaller(homeDir, sourceRoot, fakeCodex.env);
+
+    const codexHome = path.join(homeDir, ".codex");
+    const configFile = path.join(codexHome, "config.toml");
+    const config = fs.readFileSync(configFile, "utf8");
+    const marketplaceRoot = path.join(codexHome, "plugins", "data", "cc", "local-marketplace");
+    const marketplaceFile = path.join(marketplaceRoot, ".agents", "plugins", "marketplace.json");
+    const marketplace = JSON.parse(fs.readFileSync(marketplaceFile, "utf8"));
+    const snapshotSentinel = path.join(marketplaceRoot, "plugins", "cc", "prompts", "local-install-sentinel.md");
+    const cacheDir = path.join(codexHome, "plugins", "cache", "local-dev", "cc", "local");
+    const cachedSentinel = path.join(cacheDir, "prompts", "local-install-sentinel.md");
+    const cachedReviewSkill = path.join(cacheDir, "skills", "review", "SKILL.md");
+    const hooksFile = path.join(codexHome, "hooks.json");
+    const legacyInstallDir = path.join(codexHome, "plugins", "cc");
+    const requests = readFakeCodexLog(fakeCodex.logPath);
+    const marketplaceAddRequest = requests.find((request) => request.method === "marketplace/add");
+    const pluginInstallRequest = requests.find((request) => request.method === "plugin/install");
+
+    assert.equal(marketplace.name, "local-dev");
+    assert.deepEqual(marketplace.plugins?.[0], {
+      name: "cc",
+      source: {
+        source: "local",
+        path: "./plugins/cc",
+      },
+      policy: {
+        installation: "AVAILABLE",
+        authentication: "ON_USE",
+      },
+      category: "Coding",
+    });
+    assert.equal(fs.readFileSync(snapshotSentinel, "utf8"), "local marketplace sentinel\n");
+    assert.equal(fs.readFileSync(cachedSentinel, "utf8"), "local marketplace sentinel\n");
+    assert.ok(fs.existsSync(cachedReviewSkill));
+    assert.match(config, /\[plugins\."cc@local-dev"\]/);
+    assert.match(config, /hooks = true/);
+    assert.match(config, /plugin_hooks = true/);
+    assert.ok(!fs.existsSync(legacyInstallDir), "local marketplace install should not create a stable plugin root");
+    assert.ok(!fs.existsSync(hooksFile), "local marketplace install should not write global hooks.json");
+    assert.equal(marketplaceAddRequest?.params?.source, marketplaceRoot);
+    assert.equal(
+      pluginInstallRequest?.params?.marketplacePath,
+      path.join(codexHome, "marketplaces", "local-dev", ".agents", "plugins", "marketplace.json")
+    );
+    assert.equal(pluginInstallRequest?.params?.pluginName, "cc");
+    assert.equal(pluginInstallRequest?.params?.forceRemoteSync, false);
+    assert.match(result.stdout, /Installed cc from the local marketplace snapshot/i);
+    assert.match(result.stdout, /\$cc:setup/);
+  });
+
+  it("honors local marketplace directory and name overrides", () => {
+    const homeDir = makeTempHome();
+    const sourceRoot = makeTempSource();
+    const fakeCodex = createMarketplaceAwareCodex(homeDir);
+    const customMarketplaceRoot = path.join(homeDir, "custom-local-marketplace");
+    copyFixture(sourceRoot);
+
+    runLocalMarketplaceInstaller(homeDir, sourceRoot, {
+      ...fakeCodex.env,
+      CC_PLUGIN_CODEX_LOCAL_MARKETPLACE_DIR: customMarketplaceRoot,
+      CC_PLUGIN_CODEX_LOCAL_MARKETPLACE_NAME: "custom-dev",
+    });
+
+    const codexHome = path.join(homeDir, ".codex");
+    const marketplaceFile = path.join(customMarketplaceRoot, ".agents", "plugins", "marketplace.json");
+    const marketplace = JSON.parse(fs.readFileSync(marketplaceFile, "utf8"));
+    const config = fs.readFileSync(path.join(codexHome, "config.toml"), "utf8");
+    const cacheDir = path.join(codexHome, "plugins", "cache", "custom-dev", "cc", "local");
+    const requests = readFakeCodexLog(fakeCodex.logPath);
+    const marketplaceAddRequest = requests.find((request) => request.method === "marketplace/add");
+    const pluginInstallRequest = requests.find((request) => request.method === "plugin/install");
+
+    assert.equal(marketplace.name, "custom-dev");
+    assert.match(config, /\[plugins\."cc@custom-dev"\]/);
+    assert.ok(fs.existsSync(path.join(cacheDir, "skills", "review", "SKILL.md")));
+    assert.ok(!fs.existsSync(path.join(codexHome, "plugins", "data", "cc", "local-marketplace")));
+    assert.equal(marketplaceAddRequest?.params?.source, customMarketplaceRoot);
+    assert.equal(
+      pluginInstallRequest?.params?.marketplacePath,
+      path.join(codexHome, "marketplaces", "custom-dev", ".agents", "plugins", "marketplace.json")
+    );
+  });
+
+  it("ignores remote marketplace env vars during local marketplace installs", () => {
+    const homeDir = makeTempHome();
+    const sourceRoot = makeTempSource();
+    const fakeCodex = createMarketplaceAwareCodex(homeDir);
+    copyFixture(sourceRoot);
+
+    runLocalMarketplaceInstaller(homeDir, sourceRoot, {
+      ...fakeCodex.env,
+      CC_PLUGIN_CODEX_MARKETPLACE_REF: "remote-branch",
+      CC_PLUGIN_CODEX_MARKETPLACE_SPARSE_PATHS: "plugins/cc,.agents/plugins",
+    });
+
+    const codexHome = path.join(homeDir, ".codex");
+    const marketplaceRoot = path.join(codexHome, "plugins", "data", "cc", "local-marketplace");
+    const requests = readFakeCodexLog(fakeCodex.logPath);
+    const marketplaceAddRequest = requests.find((request) => request.method === "marketplace/add");
+
+    assert.deepEqual(marketplaceAddRequest?.params, { source: marketplaceRoot });
+  });
+
+  it("rejects unsafe local marketplace names", () => {
+    const homeDir = makeTempHome();
+    const sourceRoot = makeTempSource();
+    const fakeCodex = createMarketplaceAwareCodex(homeDir);
+    copyFixture(sourceRoot);
+
+    for (const marketplaceName of ["../escape", "bad/name", "bad\\name", "bad name", "bad\"name", "bad\nname"]) {
+      const result = runLocalMarketplaceInstallerExpectFailure(homeDir, sourceRoot, {
+        ...fakeCodex.env,
+        CC_PLUGIN_CODEX_LOCAL_MARKETPLACE_NAME: marketplaceName,
+      });
+
+      assert.match(result.stderr, /Invalid local marketplace name/i);
+    }
+
+    assert.deepEqual(readFakeCodexLog(fakeCodex.logPath), []);
   });
 
   it("does not fall back to local config activation when marketplace/add is unavailable", () => {
