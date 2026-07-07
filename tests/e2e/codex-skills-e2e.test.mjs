@@ -471,7 +471,7 @@ function getToolDefinitionName(tool) {
   if (!tool || typeof tool !== "object") {
     return null;
   }
-  return tool.name || tool.function?.name || null;
+  return tool.name || tool.function?.name || tool.type || null;
 }
 
 function getToolDefinitionParameters(tool) {
@@ -666,6 +666,13 @@ describe("Codex response tool-schema helpers", () => {
     assert.match(summary, /spawn_agent/);
     assert.ok(summary.length < 2000, `summary is too long: ${summary.length}`);
     assert.doesNotMatch(summary, /x{1000}/);
+  });
+
+  it("discovers type-only shell tools", () => {
+    const body = { tools: [{ type: "shell" }] };
+
+    assert.deepEqual(getToolNames(body), ["shell"]);
+    assert.equal(chooseShellTool(body), "shell");
   });
 });
 
