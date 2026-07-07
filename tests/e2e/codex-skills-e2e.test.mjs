@@ -527,6 +527,26 @@ function getToolParameterDescription(body, toolName, parameterName) {
   );
 }
 
+function summarizeProviderErrors(errors) {
+  return JSON.stringify(
+    errors.map((error) => {
+      const bodyText = JSON.stringify(error.body ?? null);
+      return {
+        method: error.method,
+        url: error.url,
+        message: error.message,
+        toolNames: getToolNames(error.body),
+        bodyPreview:
+          bodyText.length > 1000
+            ? `${bodyText.slice(0, 1000)}...<truncated ${bodyText.length - 1000} chars>`
+            : bodyText,
+      };
+    }),
+    null,
+    2
+  );
+}
+
 function extractRoleBlock(description, roleName) {
   if (!description) {
     return null;
@@ -626,6 +646,26 @@ describe("Codex response tool-schema helpers", () => {
       getToolParameterDescription(body, "wait_agent", "targets"),
       "Agent ids to wait on"
     );
+  });
+
+  it("summarizes provider errors without dumping full request bodies", () => {
+    const summary = summarizeProviderErrors([
+      {
+        method: "POST",
+        url: "/v1/responses",
+        message: "spawn_agent should be available in the parent turn",
+        body: {
+          tools: [{ type: "function", name: "spawn_agent" }],
+          input: "x".repeat(5000),
+        },
+      },
+    ]);
+
+    assert.match(summary, /spawn_agent should be available in the parent turn/);
+    assert.match(summary, /"toolNames": \[/);
+    assert.match(summary, /spawn_agent/);
+    assert.ok(summary.length < 2000, `summary is too long: ${summary.length}`);
+    assert.doesNotMatch(summary, /x{1000}/);
   });
 });
 
@@ -1336,7 +1376,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1347,7 +1387,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1409,7 +1449,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1420,7 +1460,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1478,7 +1518,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1520,7 +1560,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1560,7 +1600,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1571,7 +1611,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1619,7 +1659,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${initialResult.stdout}`,
           `stderr:\n${initialResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1658,7 +1698,7 @@ describe("Codex rescue-skill E2E", () => {
           `stdout:\n${followupResult.stdout}`,
           `stderr:\n${followupResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -1744,7 +1784,7 @@ describe("Codex rescue-skill E2E", () => {
             `stdout:\n${execResult.stdout}`,
             `stderr:\n${execResult.stderr}`,
             `provider requests: ${provider.requests.length}`,
-            `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+            `provider errors: ${summarizeProviderErrors(provider.errors)}`,
           ].join("\n\n")
         );
 
@@ -1955,7 +1995,7 @@ describe("Codex direct-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
@@ -2172,7 +2212,7 @@ describe("Codex direct-skill E2E", () => {
           `stdout:\n${execResult.stdout}`,
           `stderr:\n${execResult.stderr}`,
           `provider requests: ${provider.requests.length}`,
-          `provider errors: ${JSON.stringify(provider.errors, null, 2)}`,
+          `provider errors: ${summarizeProviderErrors(provider.errors)}`,
         ].join("\n\n")
       );
 
